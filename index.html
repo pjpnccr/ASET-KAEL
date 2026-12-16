@@ -284,7 +284,19 @@ details.more .arow{opacity:.75}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .ctl .seg:first-child{flex:1 1 300px}
 @media(max-width:560px){.ctl .seg:first-child{flex-basis:100%}.ctl .seg:last-child{margin-left:auto}}
-.chart{height:min(52vh,440px);min-height:300px;border-radius:14px;overflow:hidden}
+.chart{height:min(60vh,520px);min-height:340px;border-radius:14px;overflow:hidden}
+.cw{position:relative}
+.lgd{font-size:12px;line-height:1.6;color:var(--mut);min-height:58px;padding:2px 2px 6px;border-bottom:1px solid var(--ln);margin-bottom:4px}
+.lgd b{color:var(--ink);font-weight:500}
+.lgd span{margin-right:10px;white-space:nowrap;font-weight:500}
+.indrow{display:flex;align-items:flex-start;gap:8px;margin:0 0 10px}
+.indrow .seg{flex:none}
+.indt{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+.indt::-webkit-scrollbar{display:none}
+.indt button{flex:none;height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--ln);font-size:12.5px;color:var(--mut2);display:flex;align-items:center;gap:7px;transition:all .3s var(--ease)}
+.indt button i{width:8px;height:8px;border-radius:50%;opacity:.35;transition:opacity .3s}
+.indt button.on{color:var(--ink);border-color:var(--ln2);background:var(--s2)}
+.indt button.on i{opacity:1}
 #tv{display:none;border:1px solid var(--ln)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:16px;overflow:hidden;margin-top:18px}
 .grid div{background:var(--bg);padding:13px 15px}
@@ -305,8 +317,10 @@ details.more .arow{opacity:.75}
  <div class="wrap" style="padding-bottom:calc(env(safe-area-inset-bottom) + 40px)">
   <div id="phero"></div>
   <div class="pchart" id="pchart">
-   <div class="ctl"><div class="seg sm" id="ivSeg"></div><div class="seg sm" id="curSeg"></div></div>
-   <div class="chart" id="lw"></div>
+   <div class="seg sm" id="rgSeg" style="margin-bottom:8px"></div>
+   <div id="ctl2" style="margin-bottom:8px"><div class="seg sm" id="ivSeg"></div></div>
+   <div class="indrow"><div class="indt" id="indT"></div><div class="seg sm" id="curSeg"></div></div>
+   <div class="cw" id="cw"><div class="lgd" id="lgd"></div><div class="chart" id="lw"></div></div>
    <div class="chart" id="tv"></div>
    <p class="note" id="srcNote" style="margin:8px 2px 0"></p>
   </div>
@@ -568,16 +582,17 @@ setInterval(()=>{if(!dirty)return;dirty=false;document.body.classList.toggle('bl
  if(tab==='beranda'&&!pageKey&&Date.now()-lastMov>4000){lastMov=Date.now();rMovers()}},250);
 
 /* ---------- grafik perkembangan aset (perkiraan) ---------- */
-let rng=load('asetku:rng','24j');if(!['24j','1m','1b','1t'].includes(rng))rng='24j';
+let rng=load('asetku:rng','24j');if(!['24j','1m','1b','ytd','1t','5t'].includes(rng))rng='24j';
 let hChart=null,hSer=null,drawTok=0;const KC={};
-const RCONF={'24j':['1h',24],'1m':['1h',168],'1b':['4h',180],'1t':['1d',365]};
+const RCONF={'24j':['1h',24],'1m':['1h',168],'1b':['4h',180],'1t':['1d',365],'5t':['1w',261]};
+const rconf=r=>r==='ytd'?['1d',Math.max(2,Math.ceil((Date.now()-new Date(new Date().getFullYear(),0,1))/864e5))]:RCONF[r];
 async function kln(bn,ivl,n){const k=bn+ivl+n;const c=KC[k];if(c&&Date.now()-c.t<10*60e3)return c.d;const j=await getJSON(`/api/v3/klines?symbol=${bn}&interval=${ivl}&limit=${n}`);if(Array.isArray(j)){const d=j.map(x=>[x[0],+x[4]]);KC[k]={t:Date.now(),d};return d}return c?c.d:null}
-async function estHist(r){const[ivl,n]=RCONF[r];const k=K();if(!k)return[];
+async function estHist(r){const[ivl,n]=rconf(r);const k=K();if(!k)return[];
  const mk=S.assets.filter(a=>(a.t==='crypto'||a.t==='gold')&&+a.qty>0).map(a=>[a,mkFor(a)]).filter(([a,m])=>m&&m.bn&&!BADBN.has(m.bn));
  const bns=[...new Set(mk.map(x=>x[1].bn))];const ser={};
  await Promise.all(bns.map(async b=>{ser[b]=await kln(b,ivl,n)}));
  let times=null;for(const b of bns){const d=ser[b];if(d&&d.length&&(!times||d.length>times.length))times=d.map(x=>x[0])}
- if(!times){const st={'1h':36e5,'4h':144e5,'1d':864e5}[ivl];times=[];for(let i=n-1;i>=0;i--)times.push(Date.now()-i*st)}
+ if(!times){const st={'1h':36e5,'4h':144e5,'1d':864e5,'1w':6048e5}[ivl];times=[];for(let i=n-1;i>=0;i--)times.push(Date.now()-i*st)}
  const maps={};for(const b of bns){const d=ser[b];if(d&&d.length)maps[b]={M:new Map(d),first:d[0][1]}}
  const pts=times.map(t=>{let v=0;for(const a of S.assets){const m=mkFor(a);const mp=m&&m.bn&&maps[m.bn];
   if(mp&&(a.t==='crypto'||a.t==='gold')&&+a.qty>0){const p=mp.M.get(t)??mp.first;v+=a.qty*(m.gram?p/OZ:p)*k}else v+=val(a)}return{t,v}});
@@ -591,7 +606,7 @@ function ensureHist(){if(hChart||!window.LightweightCharts)return!!hChart;
  hSer=hChart.addAreaSeries({lineColor:'#c8a96a',topColor:'rgba(200,169,106,.28)',bottomColor:'rgba(200,169,106,0)',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerBorderColor:'#c8a96a',crosshairMarkerBackgroundColor:'#0b0b0d'});
  hChart.subscribeCrosshairMove(p=>{const el=$('hTotal');if(!p||!p.time||!p.seriesData||!p.seriesData.get(hSer)){if(el._hov){el._hov=0;dirty=true}return}
   const v=p.seriesData.get(hSer).value;el._hov=1;cancelAnimationFrame(el._r);el.textContent=fmt(v);el._v=v;
-  const d=new Date((p.time-TZ)*1000);$('hDelta').innerHTML=`<span class="m">${d.toLocaleDateString('id-ID',rng==='1t'?{day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'})}${rng==='1t'?'':' · '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</span>`});
+  const d=new Date((p.time-TZ)*1000);$('hDelta').innerHTML=`<span class="m">${d.toLocaleDateString('id-ID',['1t','5t','ytd'].includes(rng)?{day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'})}${['1t','5t','ytd'].includes(rng)?'':' · '+d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</span>`});
  return true}
 const TZ=-new Date().getTimezoneOffset()*60;
 async function drawHist(){if(!ensureHist())return;const tok=++drawTok;
@@ -602,7 +617,7 @@ async function drawHist(){if(!ensureHist())return;const tok=++drawTok;
  hSer.setData(data.length>=2?data:[]);hSer._has=data.length>=2;if(data.length>=2)hChart.timeScale().fitContent();
  $('hMsg').textContent=data.length>=2?'':'Grafik belum bisa dimuat. Cek koneksi internetmu.';
  if(data.length>=2){const a=data[0].value,b=data[data.length-1].value,up=b>=a;hSer.applyOptions({lineColor:up?'#c8a96a':'#e2716a',topColor:up?'rgba(200,169,106,.28)':'rgba(226,113,106,.22)',bottomColor:'rgba(0,0,0,0)'});
-  const ch=b-a;$('hCap').innerHTML=`<span class="${ch>=0?'u':'d'} money" style="font-weight:600">${sign(ch)} (${pctS(pct(b,a))})</span> dalam ${({'24j':'24 jam','1m':'1 minggu','1b':'1 bulan','1t':'1 tahun'})[rng]} · perkiraan dari harga historis × jumlah asetmu sekarang`}
+  const ch=b-a;$('hCap').innerHTML=`<span class="${ch>=0?'u':'d'} money" style="font-weight:600">${sign(ch)} (${pctS(pct(b,a))})</span> dalam ${({'24j':'24 jam','1m':'1 minggu','1b':'1 bulan','ytd':'tahun ini (YTD)','1t':'1 tahun','5t':'5 tahun'})[rng]} · perkiraan dari harga historis × jumlah asetmu sekarang`}
 }
 
 /* ---------- render struktur ---------- */
@@ -616,7 +631,7 @@ function rMovers(){const L=S.assets.filter(a=>val(a)>0).map(a=>[a,dayPct(a)]).fi
 function mcard(m){return`<button class="mc" data-open="m-${esc(m.id)}"><span class="t">${av(m)}${esc(lbl(m))}</span><b data-rp="${m.id}">…</b><small data-ch="${m.id}" class="m">—</small>${hasSpark(m)?sparkSVG(m,28):''}</button>`}
 function rBeranda(){
  $('hGreet').innerHTML=greet();
- $('rngSeg').innerHTML=segHTML([['24j','24 jam'],['1m','1 minggu'],['1b','1 bulan'],['1t','1 tahun']],rng);requestAnimationFrame(()=>segMove($('rngSeg')));
+ $('rngSeg').innerHTML=segHTML([['24j','24 jam'],['1m','1 mgg'],['1b','1 bln'],['ytd','YTD'],['1t','1 thn'],['5t','5 thn']],rng);requestAnimationFrame(()=>segMove($('rngSeg')));
  const spy=USM.find(m=>m.fh==='SPY');
  $('hCards').innerHTML=[CRY[0],CRY[1],METM[0],METM[1]].filter(Boolean).map(mcard).join('')+(S.fhKey?mcard(spy):'')+`<div class="mc" style="cursor:default"><span class="t"><span class="av" style="background:#2b3550;width:22px;height:22px;font-size:9px">$</span>Kurs USD</span><b id="kursCard">${K()?fmt(K()):'…'}</b><small class="m">${S.kursManual?'manual':'otomatis'}</small></div>`;
  $('hCrypto').innerHTML=CRY.slice(0,5).map(mrow).join('');
@@ -682,9 +697,29 @@ function go(h){depth++;location.hash=h}
 function back(){if(depth>0){depth--;history.back()}else location.hash=tab}
 
 /* ---------- halaman detail ---------- */
-let curM=null,iv=load('asetku:iv','1h'),cur=load('asetku:cur','idr');
-const IVS=[['1s','1dtk'],['1m','1m'],['15m','15m'],['1h','1j'],['4h','4j'],['1d','1H'],['1w','1M']];
+let curM=null,cur=load('asetku:cur','idr');
+const MR=[['1D','1 hr'],['5D','5 hr'],['1M','1 bln'],['3M','3 bln'],['6M','6 bln'],['YTD','YTD'],['1Y','1 thn'],['5Y','5 thn'],['ALL','Maks']];
+const MRDEF={'1D':'5m','5D':'30m','1M':'4h','3M':'1d','6M':'1d','YTD':'1d','1Y':'1d','5Y':'1w','ALL':'1M'};
+const IVS=[['1s','1dtk'],['1m','1m'],['5m','5m'],['15m','15m'],['30m','30m'],['1h','1j'],['4h','4j'],['1d','1H'],['1w','1Mg'],['1M','1Bl']];
+const IVMS={'1s':1e3,'1m':6e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'4h':144e5,'1d':864e5,'1w':6048e5,'1M':2592e6};
+let mr=load('asetku:mr','1M');if(!MRDEF[mr])mr='1M';
+let iv=load('asetku:iv2',MRDEF[mr]);if(!IVMS[iv])iv=MRDEF[mr];
+const ytdMs=()=>{const n=new Date();return n-new Date(n.getFullYear(),0,1)};
+const mrMs=r=>({'1D':864e5,'5D':5*864e5,'1M':30*864e5,'3M':91*864e5,'6M':182*864e5,'YTD':Math.max(ytdMs(),2*864e5),'1Y':365*864e5,'5Y':1826*864e5,'ALL':Infinity})[r];
+const barsWanted=()=>{const n=mrMs(mr)/IVMS[iv];return Math.max(2,Math.min(1000,isFinite(n)?Math.ceil(n):1000))};
+let IND=Object.assign({ma50:true,ma100:true,ma200:true,fib:true},load('asetku:ind',{}));
+const MAC={50:'#6fa8ff',100:'#e6d3a6',200:'#c77dff'};
 const ownChart=m=>m&&m.bn&&!!px(m.bn).c;
+function segCenter(el){if(!el)return;const b=el.querySelector('button.on');if(b&&el.scrollWidth>el.clientWidth)el.scrollLeft=b.offsetLeft-el.clientWidth/2+b.offsetWidth/2}
+function chartCtl(m){const own=ownChart(m);
+ $('rgSeg').innerHTML=segHTML(MR,mr);
+ $('ivSeg').innerHTML=segHTML(IVS,iv);$('curSeg').innerHTML=segHTML([['idr','Rp'],['usd','USD']],cur);
+ $('ctl2').style.display=own?'block':'none';$('curSeg').style.display=own?'flex':'none';
+ $('indT').innerHTML=[['ma50','MA 50',MAC[50]],['ma100','MA 100',MAC[100]],['ma200','MA 200',MAC[200]],['fib','Fib','#c8a96a']].map(([k,l,c])=>`<button data-ind="${k}" class="${IND[k]?'on':''}"><i style="background:${c}"></i>${l}</button>`).join('');
+ $('cw').style.display=own?'block':'none';$('tv').style.display=own?'none':'block';
+ $('srcNote').textContent=own?'Candle live dari Binance, bergerak setiap detik. MA = rata-rata harga penutupan 50/100/200 candle. Fibonacci dihitung otomatis dari harga tertinggi dan terendah di rentang yang tampil. Geser atau cubit grafik untuk zoom.'
+  :(m.grp==='id'||m.idr?'Grafik dari TradingView; data bursa Indonesia bisa tertunda beberapa menit.':m.fh?'Grafik dari TradingView, live saat bursa US buka (±22.30–05.00 WITA).':'Grafik dari TradingView.')+(IND.fib?' Untuk garis Fibonacci, pilih alat gambar di sisi kiri grafik lalu tarik dari titik terendah ke tertinggi.':'');
+ requestAnimationFrame(()=>['rgSeg','ivSeg','curSeg'].forEach(i=>{segMove($(i));segCenter($(i))}))}
 function openPage(h){
  pageKey=h;const pg=$('page');
  const isA=h.startsWith('a-');const a=isA?S.assets.find(x=>x.id===h.slice(2)):null;
@@ -693,12 +728,10 @@ function openPage(h){
  $('ptitle').textContent=isA?a.name:(m?(m.grp==='logam'?lbl(m):m.name):'');
  renderPage();
  curM=m||null;$('pchart').style.display=m?'block':'none';
- if(m){$('ivSeg').innerHTML=segHTML(IVS,iv);$('curSeg').innerHTML=segHTML([['idr','Rp'],['usd','USD']],cur);
-  const own=ownChart(m);$('lw').style.display=own?'block':'none';$('tv').style.display=own?'none':'block';$('ivSeg').parentNode.style.display=own?'flex':'none';
-  $('srcNote').textContent=own?'Candle live dari Binance, bergerak setiap detik. Geser atau cubit grafik untuk zoom.':m.grp==='id'||m.idr?'Grafik dari TradingView. Data bursa Indonesia bisa tertunda beberapa menit.':m.grp==='us'||m.fh?'Grafik dari TradingView, bergerak live saat bursa US buka (±22.30–05.00 WITA).':'Grafik dari TradingView.';}
+ if(m)chartCtl(m);
  pg.scrollTop=0;pg.setAttribute('aria-hidden','false');
  requestAnimationFrame(()=>{pg.classList.add('open');$('main').classList.add('dim');$('nav').classList.add('hide');
-  if(m)setTimeout(()=>{segMove($('ivSeg'));segMove($('curSeg'));loadChart()},RM?0:120)});
+  if(m)setTimeout(()=>{['rgSeg','ivSeg','curSeg'].forEach(i=>{segMove($(i));segCenter($(i))});loadChart()},RM?0:120)});
 }
 function closePage(){if(!pageKey)return;pageKey=null;const pg=$('page');pg.classList.remove('open');pg.setAttribute('aria-hidden','true');$('main').classList.remove('dim');$('nav').classList.remove('hide');klineSub=null;syncSubs();renderTab()}
 function holdingFor(m){return S.assets.filter(a=>{const x=mkFor(a);return x&&x.id===m.id&&(+a.qty>0)})}
@@ -733,51 +766,80 @@ function renderPage(){
 }
 
 /* ---------- grafik ---------- */
-let chart,cs,vs,raw=[],chartTok=0,klineSub=null;
+let chart,cs,vs,maS={},raw=[],chartTok=0,klineSub=null,fibL=[];
 const fac=()=>{const k=K();if(cur!=='idr'||!k)return 1;return curM&&curM.gram?k/OZ:k};
-const pfmt=p=>cur==='idr'&&K()?'Rp '+nf(p,0,p<100?2:0):'$'+nf(p,0,(curM&&curM.dp)||2);
+const pfmt=p=>cur==='idr'&&K()?'Rp '+nf(p,0,p<1?6:p<100?2:0):'$'+nf(p,0,p<1?Math.max((curM&&curM.dp)||2,5):(curM&&curM.dp)||2);
 function ensureChart(){
  if(chart)return true;
  if(!window.LightweightCharts){$('lw').innerHTML='<div class="lwmsg">Grafik butuh internet untuk dimuat pertama kali.</div>';return false}
  chart=LightweightCharts.createChart($('lw'),{autoSize:true,
-  layout:{background:{type:'solid',color:'transparent'},textColor:'#7d7870',fontFamily:'Inter, sans-serif',fontSize:11.5},
+  layout:{background:{type:'solid',color:'transparent'},textColor:'#7d7870',fontFamily:'Inter, sans-serif',fontSize:11},
   grid:{vertLines:{color:'rgba(255,255,255,.035)'},horzLines:{color:'rgba(255,255,255,.035)'}},
-  rightPriceScale:{borderVisible:false,scaleMargins:{top:.1,bottom:.2}},
-  timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,rightOffset:5},
+  rightPriceScale:{borderVisible:false,scaleMargins:{top:.14,bottom:.18}},
+  timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,rightOffset:6},
   crosshair:{mode:0,vertLine:{color:'rgba(200,169,106,.45)',labelBackgroundColor:'#3a3122'},horzLine:{color:'rgba(200,169,106,.45)',labelBackgroundColor:'#3a3122'}},
   localization:{locale:'id-ID',priceFormatter:pfmt}});
  cs=chart.addCandlestickSeries({upColor:'#62c193',downColor:'#e2716a',borderVisible:false,wickUpColor:'#62c193',wickDownColor:'#e2716a',priceLineColor:'#c8a96a',priceLineStyle:2});
  vs=chart.addHistogramSeries({priceScaleId:'v',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
  chart.priceScale('v').applyOptions({scaleMargins:{top:.86,bottom:0}});
+ for(const n of [50,100,200])maS[n]=chart.addLineSeries({color:MAC[n],lineWidth:n===200?2:1,priceLineVisible:false,lastValueVisible:true,title:'MA '+n,crosshairMarkerVisible:false});
+ chart.subscribeCrosshairMove(updLegend);
  return true}
 const toBar=(k,f)=>({time:Math.floor(k.t/1000)+TZ,open:k.o*f,high:k.h*f,low:k.l*f,close:k.c*f});
 const toVol=k=>({time:Math.floor(k.t/1000)+TZ,value:k.v,color:k.c>=k.o?'rgba(98,193,147,.28)':'rgba(226,113,106,.28)'});
-function paint(){if(!cs)return;const f=fac();cs.setData(raw.map(k=>toBar(k,f)));vs.setData(raw.map(toVol));
- const lastP=((raw[raw.length-1]||{}).c||0)*f;const dp=cur==='idr'&&K()?(lastP<100?2:0):((curM&&curM.dp)||2);cs.applyOptions({priceFormat:{type:'price',precision:dp,minMove:1/10**dp}})}
+function sma(bars,n){const out=[];let s=0;for(let i=0;i<bars.length;i++){s+=bars[i].close;if(i>=n)s-=bars[i-n].close;if(i>=n-1)out.push({time:bars[i].time,value:s/n})}return out}
+function maNow(n){if(raw.length<n)return null;let s=0;for(let i=raw.length-n;i<raw.length;i++)s+=raw[i].c;return s/n*fac()}
+function paint(){if(!cs)return;const f=fac();const bars=raw.map(k=>toBar(k,f));cs.setData(bars);vs.setData(raw.map(toVol));
+ const lastP=((raw[raw.length-1]||{}).c||0)*f;const dp=cur==='idr'&&K()?(lastP<1?6:lastP<100?2:0):(lastP<1?Math.max((curM&&curM.dp)||2,5):(curM&&curM.dp)||2);
+ const pf={type:'price',precision:dp,minMove:1/10**dp};cs.applyOptions({priceFormat:pf});
+ for(const n of [50,100,200]){const on=IND['ma'+n];maS[n].setData(on?sma(bars,n):[]);maS[n].applyOptions({visible:on,priceFormat:pf})}
+ drawFib();updLegend()}
+const FIB=[[0,'0'],[0.236,'0,236'],[0.382,'0,382'],[0.5,'0,5'],[0.618,'0,618'],[0.786,'0,786'],[1,'1']];
+const FIBC={0:'#9a958d',0.236:'#d08b84',0.382:'#d9a86a',0.5:'#9fc28f',0.618:'#e6d3a6',0.786:'#7fb4c9',1:'#9a958d'};
+function drawFib(){if(!cs)return;fibL.forEach(l=>{try{cs.removePriceLine(l)}catch(e){}});fibL=[];if(!IND.fib||raw.length<3)return;
+ const vis=raw.slice(-barsWanted()),f=fac();let hi=-Infinity,lo=Infinity,hiI=0,loI=0;
+ vis.forEach((k,i)=>{if(k.h>hi){hi=k.h;hiI=i}if(k.l<lo){lo=k.l;loI=i}});
+ const up=loI<hiI; // tren naik: 0 di puncak, 1 di dasar
+ for(const[r,t]of FIB){const p=up?hi-(hi-lo)*r:lo+(hi-lo)*r;
+  fibL.push(cs.createPriceLine({price:p*f,color:FIBC[r],lineWidth:1,lineStyle:(r===0.5||r===0.618)?0:2,axisLabelVisible:true,title:'Fib '+t}))}}
+function updLegend(p){const el=$('lgd');if(!el||!cs)return;let bar=null;const ma={};
+ if(p&&p.time&&p.seriesData&&p.seriesData.get(cs)){bar=p.seriesData.get(cs);for(const n of [50,100,200]){const d=p.seriesData.get(maS[n]);if(d)ma[n]=d.value}}
+ else{const k=raw[raw.length-1],f=fac();if(k)bar={open:k.o*f,high:k.h*f,low:k.l*f,close:k.c*f};for(const n of [50,100,200])ma[n]=maNow(n)}
+ const lab=(MR.find(x=>x[0]===mr)||[])[1]+' · candle '+(IVS.find(x=>x[0]===iv)||[])[1];
+ el.innerHTML=`<div>${esc(lab)}</div>`+(bar?`<div>O <b>${pfmt(bar.open)}</b> H <b>${pfmt(bar.high)}</b> L <b>${pfmt(bar.low)}</b> C <b class="${bar.close>=bar.open?'u':'d'}">${pfmt(bar.close)}</b></div>`:'')+
+  `<div>${[50,100,200].filter(n=>IND['ma'+n]).map(n=>`<span style="color:${MAC[n]}">MA ${n} ${ma[n]!=null?pfmt(ma[n]):'—'}</span>`).join(' ')}</div>`}
 async function getJSON(path){for(const h of BN){try{const r=await fetch(h+path,{cache:'no-store'});if(r.ok)return await r.json();if(r.status===400)return null}catch(e){}}return undefined}
 async function loadChart(){
- const m=curM;if(!m)return;if(!ownChart(m)){tvChart(m.tv);klineSub=null;syncSubs();return}
+ const m=curM;if(!m)return;if(!ownChart(m)){tvChart(m);klineSub=null;syncSubs();return}
  if(!ensureChart())return;
- const tok=++chartTok;
- const j=await getJSON(`/api/v3/klines?symbol=${m.bn}&interval=${iv}&limit=${iv==='1s'?600:500}`);
+ const tok=++chartTok,want=barsWanted(),lim=Math.min(1000,want+200);
+ $('lgd').innerHTML='<div>Memuat grafik…</div>';
+ const j=await getJSON(`/api/v3/klines?symbol=${m.bn}&interval=${iv}&limit=${lim}`);
  if(tok!==chartTok)return;
- raw=j?j.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})):[];paint();
- if(raw.length){chart.timeScale().fitContent();if(raw.length>130)chart.timeScale().setVisibleLogicalRange({from:raw.length-130,to:raw.length+4})}
+ raw=Array.isArray(j)?j.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})):[];paint();
+ if(raw.length){const from=Math.max(0,raw.length-want);chart.timeScale().setVisibleLogicalRange({from:from-.5,to:raw.length+4})}
  klineSub=m.bn.toLowerCase()+'@kline_'+iv;syncSubs();
 }
+let lgT=0;
 function onKline(s,k){
  if(!cs||!curM||s!==curM.bn||k.i!==iv)return;
- const b={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v},last=raw[raw.length-1];
- if(last&&last.t===b.t)raw[raw.length-1]=b;else if(!last||b.t>last.t){raw.push(b);if(raw.length>1500)raw.shift()}else return;
- const f=fac();cs.update(toBar(b,f));vs.update(toVol(b));
+ const b={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v},last=raw[raw.length-1];let isNew=false;
+ if(last&&last.t===b.t)raw[raw.length-1]=b;else if(!last||b.t>last.t){raw.push(b);isNew=true;if(raw.length>1500)raw.shift()}else return;
+ const f=fac(),bar=toBar(b,f);cs.update(bar);vs.update(toVol(b));
+ for(const n of [50,100,200]){if(IND['ma'+n]){const v=maNow(n);if(v!=null)maS[n].update({time:bar.time,value:v})}}
+ if(isNew)drawFib();
+ if(Date.now()-lgT>800){lgT=Date.now();updLegend()}
 }
 async function pollKline(){if(wsOK||!curM||!curM.bn||!cs||!pageKey||document.hidden)return;
- const j=await getJSON(`/api/v3/klines?symbol=${curM.bn}&interval=${iv}&limit=2`);if(j)j.forEach(x=>onKline(curM.bn,{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],i:iv}))}
+ const j=await getJSON(`/api/v3/klines?symbol=${curM.bn}&interval=${iv}&limit=2`);if(Array.isArray(j))j.forEach(x=>onKline(curM.bn,{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],i:iv}))}
 let tvSym='';
-function tvChart(sym){if(tvSym===sym)return;tvSym=sym;const box=$('tv');
+const TVR={'1D':['1D','5'],'5D':['5D','30'],'1M':['1M','240'],'3M':['3M','D'],'6M':['6M','D'],'YTD':['YTD','D'],'1Y':['12M','D'],'5Y':['60M','W'],'ALL':['ALL','M']};
+function tvChart(m){const[range,intv]=TVR[mr]||TVR['1M'];
+ const studies=[50,100,200].filter(n=>IND['ma'+n]).map(n=>({id:'MASimple@tv-basicstudies',inputs:{length:n}}));
+ const key=JSON.stringify([m.tv,mr,IND.ma50,IND.ma100,IND.ma200]);if(tvSym===key)return;tvSym=key;const box=$('tv');
  box.innerHTML='<div class="tradingview-widget-container" style="height:100%;width:100%"><div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div></div>';
  const s=document.createElement('script');s.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';s.async=true;
- s.textContent=JSON.stringify({autosize:true,symbol:sym,interval:'60',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Makassar',theme:'dark',style:'1',locale:'id',backgroundColor:'#0b0b0d',gridColor:'rgba(255,255,255,0.04)',hide_side_toolbar:true,allow_symbol_change:false,save_image:false,calendar:false,support_host:'https://www.tradingview.com'});
+ s.textContent=JSON.stringify({autosize:true,symbol:m.tv,interval:intv,range,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Makassar',theme:'dark',style:'1',locale:'id',backgroundColor:'#0b0b0d',gridColor:'rgba(255,255,255,0.04)',hide_side_toolbar:false,hide_volume:false,allow_symbol_change:false,save_image:false,calendar:false,studies,support_host:'https://www.tradingview.com'});
  box.firstChild.appendChild(s)}
 
 /* ---------- data live: Binance ---------- */
@@ -946,7 +1008,10 @@ document.addEventListener('click',e=>{
   const L=$('v-pasar');[$('pList'),$('pMine'),$('pSrc'),$('pInfo')].forEach(el=>{el.style.transition='opacity .15s,transform .15s';el.style.opacity=0;el.style.transform='translateY(6px)'});
   setTimeout(()=>{rPasar();[$('pList'),$('pMine'),$('pSrc'),$('pInfo')].forEach(el=>{el.style.transition='';el.style.opacity='';el.style.transform=''});dirty=true;updMarkets()},150);return}
  if(x=t.closest('#rngSeg button')){rng=x.dataset.k;save('asetku:rng',rng);$$('#rngSeg button').forEach(b=>b.classList.toggle('on',b===x));segMove($('rngSeg'));drawHist();return}
- if(x=t.closest('#ivSeg button')){iv=x.dataset.k;save('asetku:iv',iv);$$('#ivSeg button').forEach(b=>b.classList.toggle('on',b===x));segMove($('ivSeg'));loadChart();return}
+ if(x=t.closest('#rgSeg button')){mr=x.dataset.k;save('asetku:mr',mr);iv=MRDEF[mr];save('asetku:iv2',iv);$$('#rgSeg button').forEach(b=>b.classList.toggle('on',b===x));segMove($('rgSeg'));
+  $$('#ivSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===iv));segMove($('ivSeg'));segCenter($('ivSeg'));loadChart();return}
+ if(x=t.closest('#ivSeg button')){iv=x.dataset.k;save('asetku:iv2',iv);$$('#ivSeg button').forEach(b=>b.classList.toggle('on',b===x));segMove($('ivSeg'));loadChart();return}
+ if(x=t.closest('[data-ind]')){const k=x.dataset.ind;IND[k]=!IND[k];save('asetku:ind',IND);x.classList.toggle('on',IND[k]);if(curM&&ownChart(curM))paint();else if(curM){tvChart(curM);chartCtl(curM)}return}
  if(x=t.closest('#curSeg button')){cur=x.dataset.k;save('asetku:cur',cur);$$('#curSeg button').forEach(b=>b.classList.toggle('on',b===x));segMove($('curSeg'));paint();return}
  if(x=t.closest('[data-f]')){filt=x.dataset.f;rAset();dirty=true;updAssets();return}
  if(x=t.closest('[data-edit]')){const a=S.assets.find(y=>y.id===x.dataset.edit);if(a)editor(a,false);return}
@@ -961,7 +1026,7 @@ document.addEventListener('click',e=>{
 $('back').onclick=back;
 $('eye').onclick=()=>{S.hide=!S.hide;persist();schedule()};
 $('gear').onclick=settings;
-window.addEventListener('resize',()=>{['grpSeg','ivSeg','curSeg','rngSeg'].forEach(i=>segMove($(i)))});
+window.addEventListener('resize',()=>{['grpSeg','rgSeg','ivSeg','curSeg','rngSeg'].forEach(i=>segMove($(i)))});
 
 /* ---------- mulai ---------- */
 if(location.hash&&/^#(m|a)-/.test(location.hash))history.replaceState(null,'','#beranda');
